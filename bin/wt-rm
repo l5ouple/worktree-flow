@@ -1,0 +1,74 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+script_dir="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)"
+# shellcheck source=../lib/wt-common.sh
+source "$script_dir/../lib/wt-common.sh"
+
+usage() {
+  cat <<'EOF'
+Usage: wt-rm [--force] NAME
+
+Remove a worktree created by wt-new.
+EOF
+}
+
+force=0
+name=""
+
+while (($# > 0)); do
+  case "$1" in
+    -h|--help)
+      usage
+      exit 0
+      ;;
+    --force)
+      force=1
+      shift
+      ;;
+    --)
+      shift
+      break
+      ;;
+    -*)
+      printf 'unknown option: %s\n' "$1" >&2
+      exit 2
+      ;;
+    *)
+      if [[ -n "$name" ]]; then
+        printf 'only one worktree name is accepted\n' >&2
+        exit 2
+      fi
+      name="$1"
+      shift
+      ;;
+  esac
+done
+
+if [[ -z "$name" ]]; then
+  usage >&2
+  exit 2
+fi
+
+slug="$(wt_slug "$name")"
+if [[ -z "$slug" ]]; then
+  printf 'worktree name must contain letters or digits\n' >&2
+  exit 2
+fi
+
+root="$(wt_repo_root)" || exit 1
+base="$(wt_base_dir)" || exit 1
+path="$base/$slug"
+
+if [[ ! -d "$path" ]]; then
+  printf 'worktree not found: %s\n' "$path" >&2
+  exit 1
+fi
+
+args=(worktree remove)
+if (( force == 1 )); then
+  args+=(--force)
+fi
+args+=("$path")
+git -C "$root" "${args[@]}"
+printf 'removed %s\n' "$path"
